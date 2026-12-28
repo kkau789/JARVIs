@@ -6,7 +6,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <link rel="stylesheet" href="style.css?v=20261228-4">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=20261228-15" defer></script>
+<script src="app.js?v=20261229-1" defer></script>
 </head>
 <body>
 <main class="hud-stage" aria-label="JARVIS HUD">
@@ -21,11 +21,12 @@
 <section class="settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
 <div class="settings-head"><div><span class="kicker">CONFIGURATION</span><h2 id="settingsTitle">System Settings</h2></div><button id="closeSettings" class="close" type="button" aria-label="Close settings">✕</button></div>
 <form id="settingsForm">
-<label>Groq API Key<input id="groqKey" type="password" autocomplete="off" placeholder="gsk_…"></label>
+<label>JARVIS Backend URL<input id="workerUrl" type="url" autocomplete="url" placeholder="https://your-worker.workers.dev" required></label>
+<label>Family Access Code<input id="accessCode" type="password" autocomplete="off" placeholder="Enter the shared family code" required></label>
 <label>Google OAuth Client ID<input id="googleClientId" type="text" autocomplete="off" placeholder="…apps.googleusercontent.com"></label>
 <div class="settings-buttons"><button class="save" type="submit">SAVE SETTINGS</button><button class="connect" id="connectGoogle" type="button">CONNECT GOOGLE ACCOUNT</button></div>
 </form>
-<p class="security-note">Credentials are stored in this browser's localStorage. Browser-stored API keys are accessible to page scripts; a secure backend proxy is recommended for production.</p>
+<p class="security-note">Your Groq API key stays private on Cloudflare. Enter the family access code provided by the JARVIS owner. The access code is stored in this browser.</p>
 <p class="google-status" id="googleStatus">Google account not connected.</p>
 </section></div>
 <!-- Hidden compatibility elements required by app.js; they are not displayed. -->
