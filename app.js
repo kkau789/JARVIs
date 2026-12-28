@@ -69,8 +69,24 @@ voiceState("AWAITING INPUT");
 return;
 }catch(e){
 console.error("Fish Audio TTS failed:",e);
-voiceState("FISH AUDIO ERROR",false);
-throw Error("FISH AUDIO ERROR: "+e.message);
+hudNotice("FISH AUDIO FAILED: "+e.message+" — SWITCHING TO DEVICE VOICE",18000);
+voiceState("SWITCHING TO DEVICE VOICE",true);
+// Never leave JARVIS silent when the external TTS service or browser audio playback fails.
+if("speechSynthesis"in window){
+speechSynthesis.cancel();
+await new Promise((resolve,reject)=>{
+const u=new SpeechSynthesisUtterance(text),voices=speechSynthesis.getVoices(),v=voices.find(x=>/en-GB/i.test(x.lang)&&/male|daniel|george|ryan/i.test(x.name))||voices.find(x=>/en-GB/i.test(x.lang));
+if(v){u.voice=v;u.lang=v.lang}else u.lang="en-GB";
+u.rate=.96;u.pitch=.88;
+u.onstart=()=>voiceState("DEVICE VOICE SPEAKING",true);
+u.onend=()=>{voiceState("AWAITING INPUT");resolve()};
+u.onerror=ev=>{voiceState("AUDIO ERROR",false);reject(Error("Device speech failed: "+ev.error))};
+speechSynthesis.speak(u);
+});
+return;
+}
+voiceState("AUDIO UNAVAILABLE",false);
+throw Error("Fish Audio failed: "+e.message+"; device speech is unavailable.");
 }
 }
 if("speechSynthesis"in window){
