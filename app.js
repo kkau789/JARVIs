@@ -115,9 +115,11 @@ function startListening(){
 if(!state.handsFree||!state.recognition||state.busy||state.recognitionRunning)return;
 try{
 state.recognitionRunning=true;
+if(state.handsFree)$("micButton").classList.add("active");
 state.recognition.start();
 }catch(e){
 state.recognitionRunning=false;
+if(!state.handsFree)$("micButton").classList.remove("active");
 console.warn("Could not start microphone",e);
 if(state.handsFree)scheduleListeningRestart(700);
 }
@@ -163,9 +165,8 @@ state.recognition.onend=()=>{
 clearTimeout(state.micStartWatchdog);
 state.recognitionRunning=false;
 state.listening=false;
-$("micButton").classList.remove("active");
-if(!state.handsFree)$("micButton").setAttribute("aria-pressed","false");
-if(state.handsFree&&!state.busy)scheduleListeningRestart(500);
+if(state.handsFree){$("micButton").classList.add("active");if(!state.busy)scheduleListeningRestart(500)}
+else{$("micButton").classList.remove("active");$("micButton").setAttribute("aria-pressed","false");}
 else if(!state.handsFree&&!state.busy)voiceState("AWAITING INPUT");
 };
 }
