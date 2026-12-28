@@ -31,8 +31,37 @@ if(name==="tasks_list"){const l=await googleApi("tasks/v1/users/@me/lists?maxRes
 if(name==="contacts_search"){const x=await googleApi("people/v1/people/me/connections?pageSize=100&personFields=names,emailAddresses"),q=String(args.query).toLowerCase();return(x.connections||[]).filter(p=>[...(p.names||[]).map(v=>v.displayName),...(p.emailAddresses||[]).map(v=>v.value)].some(v=>v?.toLowerCase().includes(q))).slice(0,n).map(p=>({names:p.names,emailAddresses:p.emailAddresses}))}
 throw Error("Unknown tool "+name)}
 async function askGroq(text){if(!state.settings.groqKey)throw Error("Add your Groq API Key in Settings first.");const msgs=[{role:"system",content:"You are J.A.R.V.I.S., a concise personal assistant. Use get_local_datetime whenever asked about now/today/current date or time. The browser-local date/time snapshot is "+JSON.stringify(localNow())+". Never claim Google actions succeeded unless the function returned data. Google scopes are read-only; do not attempt changes."},...state.history.slice(-12),{role:"user",content:text}];let answer="";for(let i=0;i<5;i++){const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+state.settings.groqKey},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:msgs,tools,tool_choice:"auto",temperature:.5,max_tokens:900})}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error?.message||"Groq API error "+r.status);const m=j.choices?.[0]?.message;if(!m)throw Error("Groq returned no message.");msgs.push(m);if(m.tool_calls?.length){for(const c of m.tool_calls){let a={};try{a=JSON.parse(c.function.arguments||"{}")}catch{}let result;try{result=await runTool(c.function.name,a)}catch(e){result={error:e.message}}msgs.push({role:"tool",tool_call_id:c.id,content:JSON.stringify(result)})}continue}answer=m.content||"I could not formulate a response.";break}if(!answer)answer="I reached the function-call limit. Please try a more specific request.";state.history.push({role:"user",content:text},{role:"assistant",content:answer});return answer}
-async function speak(text){if(state.settings.fishKey){try{voiceState("GENERATING VOICE",true);const r=await fetch("https://api.fish.audio/v1/tts",{method:"POST",headers:{Authorization:"Bearer "+state.settings.fishKey,"Content-Type":"application/json","model":state.settings.fishModel||"s3-pro"},body:JSON.stringify({text,format:"mp3"})});if(!r.ok)throw Error("Fish Audio TTS "+r.status);const b=await r.blob();if(state.audioUrl)URL.revokeObjectURL(state.audioUrl);state.audioUrl=URL.createObjectURL(b);const a=$("ttsAudio");a.src=state.audioUrl;await a.play();a.onended=()=>voiceState("AWAITING INPUT");return}catch(e){console.warn("Fish Audio unavailable; using browser speech.",e)}}
-if("speechSynthesis"in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text),voices=speechSynthesis.getVoices(),v=voices.find(x=>/en-GB/i.test(x.lang)&&/male|daniel|george|ryan/i.test(x.name))||voices.find(x=>/en-GB/i.test(x.lang));if(v){u.voice=v;u.lang=v.lang}else u.lang="en-GB";u.rate=.96;u.pitch=.88;u.onstart=()=>voiceState("SPEAKING",true);u.onend=()=>voiceState("AWAITING INPUT");speechSynthesis.speak(u)}}
+async function speak(text){
+if(state.settings.fishKey){
+try{
+voiceState("GENERATING VOICE",true);
+const payload={text,format:"mp3"};
+if(state.settings.fishModel)payload.reference_id=state.settings.fishModel;
+const r=await fetch("https://api.fish.audio/v1/tts",{
+method:"POST",
+headers:{Authorization:"Bearer "+state.settings.fishKey,"Content-Type":"application/json","model":"s3-pro-free"},
+body:JSON.stringify(payload)
+});
+if(!r.ok){let detail="Fish Audio TTS "+r.status;try{const j=await r.json();detail=j.message||j.error?.message||detail}catch{}throw Error(detail)}
+const b=await r.blob();
+if(!b.size)throw Error("Fish Audio returned an empty audio file.");
+if(state.audioUrl)URL.revokeObjectURL(state.audioUrl);
+state.audioUrl=URL.createObjectURL(b);
+const a=$("ttsAudio");a.src=state.audioUrl;
+await a.play();
+a.onended=()=>voiceState("AWAITING INPUT");
+return;
+}catch(e){console.warn("Fish Audio unavailable; using browser speech.",e);hudNotice("FISH AUDIO: "+e.message+" — TRYING DEVICE VOICE")}
+}
+if("speechSynthesis"in window){
+speechSynthesis.cancel();
+const u=new SpeechSynthesisUtterance(text),voices=speechSynthesis.getVoices(),v=voices.find(x=>/en-GB/i.test(x.lang)&&/male|daniel|george|ryan/i.test(x.name))||voices.find(x=>/en-GB/i.test(x.lang));
+if(v){u.voice=v;u.lang=v.lang}else u.lang="en-GB";
+u.rate=.96;u.pitch=.88;u.onstart=()=>voiceState("SPEAKING",true);u.onend=()=>voiceState("AWAITING INPUT");
+u.onerror=e=>{voiceState("AUDIO ERROR",false);hudNotice("DEVICE SPEECH ERROR: "+e.error)};
+speechSynthesis.speak(u);
+}else{voiceState("AUDIO UNAVAILABLE",false);hudNotice("THIS BROWSER DOES NOT SUPPORT SPEECH OUTPUT")}
+}
 async function submit(text){text=text.trim();if(!text||state.busy)return;if(state.handsFree&&state.recognition){try{state.recognition.stop()}catch{}}hudNotice("HEARD YOU — PROCESSING");addMessage("user",text);$("prompt").value="";state.busy=true;$("sendButton").disabled=true;status("PROCESSING");voiceState("PROCESSING",true);const p=addMessage("assistant","Processing…");try{const answer=await askGroq(text);p.textContent=answer;await speak(answer)}catch(e){p.textContent=e.message;p.parentElement.classList.add("error");hudNotice("JARVIS ERROR: "+e.message);voiceState("ERROR",false)}finally{state.busy=false;$("sendButton").disabled=false;status("SYSTEM ONLINE");if($("ttsAudio").paused)voiceState("AWAITING INPUT");if(state.handsFree&&state.recognition){try{state.recognition.start()}catch(e){console.warn("Could not resume microphone",e)}}}}
 function initVoice(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$("micButton").disabled=true;$("micButton").title="Speech recognition unavailable in this browser";return}state.recognition=new SR();state.recognition.lang="en-GB";state.recognition.interimResults=true;state.recognition.continuous=true;state.recognition.onstart=()=>{state.listening=true;hudNotice("MICROPHONE ACTIVE — SPEAK NOW");$("micButton").classList.add("active");voiceState("LISTENING",true)};state.recognition.onresult=e=>{let s="";for(let i=e.resultIndex;i<e.results.length;i++)s+=e.results[i][0].transcript;$("prompt").value=s;if(e.results[e.results.length-1].isFinal)submit(s)};state.recognition.onerror=e=>{voiceState("VOICE INPUT: "+e.error.toUpperCase());hudNotice("MICROPHONE ERROR: "+e.error.toUpperCase())};state.recognition.onend=()=>{if(state.handsFree&&!state.busy){try{state.recognition.start();return}catch(e){console.warn(e);hudNotice("MICROPHONE COULD NOT RESTART")}}state.listening=false;$("micButton").classList.remove("active");$("micButton").setAttribute("aria-pressed","false");if(!$("ttsAudio").src)voiceState("AWAITING INPUT")}}
 function initWave(){for(let i=0;i<43;i++){const b=document.createElement("i");b.style.setProperty("--height",(7+Math.round(Math.abs(Math.sin(i*.47))*25))+"px");b.style.setProperty("--delay",(-i%9*.11)+"s");$("waveform").append(b)}}
