@@ -102,10 +102,74 @@ speechSynthesis.speak(u);
 });
 }else{voiceState("AUDIO UNAVAILABLE",false);hudNotice("THIS BROWSER DOES NOT SUPPORT SPEECH OUTPUT")}
 }
-async function submit(text){text=text.trim();if(!text||state.busy)return;state.busy=true;if(state.handsFree&&state.recognition){try{state.recognition.stop()}catch(e){console.warn("Could not pause microphone",e)}}hudNotice("HEARD YOU — PROCESSING");addMessage("user",text);$("prompt").value="";$("sendButton").disabled=true;status("PROCESSING");voiceState("PROCESSING",true);const p=addMessage("assistant","Processing…");try{const answer=await askGroq(text);p.textContent=answer;hudNotice(answer,18000);await speak(answer)}catch(e){p.textContent=e.message;p.parentElement.classList.add("error");voiceState("ERROR",false);state.lastError="JARVIS ERROR: "+e.message;console.error(state.lastError,e)}finally{$("sendButton").disabled=false;$("systemStatus").textContent="SYSTEM ONLINE";state.busy=false;if(state.handsFree&&state.recognition&&!state.recognitionRunning){setTimeout(startListening,250)}else if($("ttsAudio").paused)voiceState("AWAITING INPUT");if(state.lastError){const msg=state.lastError;state.lastError="";state.noticeUntil=Date.now()+20000;hudNotice(msg,20000)}}}
-function startListening(){if(!state.handsFree||!state.recognition||state.busy||state.recognitionRunning)return;try{state.recognitionRunning=true;state.recognition.start()}catch(e){state.recognitionRunning=false;console.warn("Could not start microphone",e);state.lastError="MICROPHONE RESTART FAILED: "+e.message}}
-function initVoice(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$("micButton").disabled=true;$("micButton").title="Speech recognition unavailable in this browser";hudNotice("VOICE INPUT IS NOT SUPPORTED IN THIS BROWSER",18000);return}state.recognition=new SR();state.recognition.lang="en-GB";state.recognition.interimResults=true;state.recognition.continuous=true;state.recognition.onstart=()=>{clearTimeout(state.micStartWatchdog);state.recognitionRunning=true;state.listening=true;$("micButton").classList.add("active");if(state.busy){try{state.recognition.stop()}catch{}return}if(Date.now()>=state.noticeUntil&&!state.lastError)hudNotice("MICROPHONE ACTIVE — SPEAK NOW");voiceState("LISTENING",true)};state.recognition.onresult=e=>{if(state.busy)return;let s="";for(let i=e.resultIndex;i<e.results.length;i++)s+=e.results[i][0].transcript;$("prompt").value=s;if(e.results[e.results.length-1].isFinal)submit(s)};state.recognition.onerror=e=>{clearTimeout(state.micStartWatchdog);state.recognitionRunning=false;state.handsFree=false;state.listening=false;$("micButton").classList.remove("active");$("micButton").setAttribute("aria-pressed","false");voiceState("VOICE INPUT: "+e.error.toUpperCase());hudNotice("MICROPHONE ERROR: "+e.error.toUpperCase()+" — CHECK SITE MIC PERMISSION AND INTERNET",20000)};state.recognition.onend=()=>{clearTimeout(state.micStartWatchdog);state.recognitionRunning=false;state.listening=false;$("micButton").classList.remove("active");if(!state.handsFree)$("micButton").setAttribute("aria-pressed","false");if(!state.busy&&!state.handsFree&&!$("ttsAudio").src)voiceState("AWAITING INPUT");if(state.handsFree&&!state.busy)setTimeout(startListening,250)};}
+async function submit(text){text=text.trim();if(!text||state.busy)return;state.busy=true;if(state.handsFree&&state.recognition){try{state.recognition.stop()}catch(e){console.warn("Could not pause microphone",e)}}hudNotice("HEARD YOU — PROCESSING");addMessage("user",text);$("prompt").value="";$("sendButton").disabled=true;status("PROCESSING");voiceState("PROCESSING",true);const p=addMessage("assistant","Processing…");try{const answer=await askGroq(text);p.textContent=answer;hudNotice(answer,18000);await speak(answer)}catch(e){p.textContent=e.message;p.parentElement.classList.add("error");voiceState("ERROR",false);state.lastError="JARVIS ERROR: "+e.message;console.error(state.lastError,e)}finally{$("sendButton").disabled=false;$("systemStatus").textContent="SYSTEM ONLINE";state.busy=false;if(state.handsFree&&state.recognition)scheduleListeningRestart(500);else if($("ttsAudio").paused)voiceState("AWAITING INPUT");if(state.lastError){const msg=state.lastError;state.lastError="";state.noticeUntil=Date.now()+20000;hudNotice(msg,20000)}}}
+function scheduleListeningRestart(delay=450){
+clearTimeout(state.restartTimer);
+state.restartTimer=setTimeout(()=>{
+if(!state.handsFree||state.busy)return;
+if(state.recognitionRunning){scheduleListeningRestart(350);return;}
+startListening();
+},delay);
+}
+function startListening(){
+if(!state.handsFree||!state.recognition||state.busy||state.recognitionRunning)return;
+try{
+state.recognitionRunning=true;
+state.recognition.start();
+}catch(e){
+state.recognitionRunning=false;
+console.warn("Could not start microphone",e);
+if(state.handsFree)scheduleListeningRestart(700);
+}
+}
+function initVoice(){
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){$("micButton").disabled=true;$("micButton").title="Speech recognition unavailable in this browser";hudNotice("VOICE INPUT IS NOT SUPPORTED IN THIS BROWSER",18000);return}
+state.recognition=new SR();
+state.recognition.lang="en-GB";
+// Android Chrome is more reliable with one recognition session per utterance.
+// We explicitly restart after each completed command and after JARVIS speaks.
+state.recognition.continuous=false;
+state.recognition.interimResults=false;
+state.recognition.onstart=()=>{
+clearTimeout(state.micStartWatchdog);
+state.recognitionRunning=true;
+state.listening=true;
+$("micButton").classList.add("active");
+if(state.busy){try{state.recognition.stop()}catch{}return}
+if(Date.now()>=state.noticeUntil&&!state.lastError)hudNotice("MICROPHONE ACTIVE — SPEAK NOW");
+voiceState("LISTENING",true);
+};
+state.recognition.onresult=e=>{
+if(state.busy)return;
+const result=e.results?.[e.resultIndex];
+if(!result||!result.isFinal)return;
+const transcript=result[0]?.transcript?.trim();
+if(transcript)submit(transcript);
+};
+state.recognition.onerror=e=>{
+console.warn("Speech recognition error:",e.error);
+if(e.error==="no-speech"||e.error==="aborted")return;
+clearTimeout(state.micStartWatchdog);
+state.recognitionRunning=false;
+state.handsFree=false;
+state.listening=false;
+$("micButton").classList.remove("active");
+$("micButton").setAttribute("aria-pressed","false");
+voiceState("VOICE INPUT: "+e.error.toUpperCase());
+hudNotice("MICROPHONE ERROR: "+e.error.toUpperCase()+" — CHECK SITE MIC PERMISSION AND INTERNET",20000);
+};
+state.recognition.onend=()=>{
+clearTimeout(state.micStartWatchdog);
+state.recognitionRunning=false;
+state.listening=false;
+$("micButton").classList.remove("active");
+if(!state.handsFree)$("micButton").setAttribute("aria-pressed","false");
+if(state.handsFree&&!state.busy)scheduleListeningRestart(500);
+else if(!state.handsFree&&!state.busy)voiceState("AWAITING INPUT");
+};
+}
 function initWave(){for(let i=0;i<43;i++){const b=document.createElement("i");b.style.setProperty("--height",(7+Math.round(Math.abs(Math.sin(i*.47))*25))+"px");b.style.setProperty("--delay",(-i%9*.11)+"s");$("waveform").append(b)}}
-$("openSettings").addEventListener("click",()=>$("settingsModal").hidden=false);$("closeSettings").addEventListener("click",()=>$("settingsModal").hidden=true);$("settingsModal").addEventListener("click",e=>{if(e.target===$("settingsModal"))$("settingsModal").hidden=true});$("settingsForm").addEventListener("submit",saveSettings);$("connectGoogle").addEventListener("click",connectGoogle);$("chatForm").addEventListener("submit",e=>{e.preventDefault();submit($("prompt").value)});$("micButton").addEventListener("click",()=>{if(!state.recognition)return;state.handsFree=!state.handsFree;$("micButton").setAttribute("aria-pressed",String(state.handsFree));if(state.handsFree){hudNotice("STARTING MICROPHONE — WAITING FOR BROWSER",12000);try{startListening();clearTimeout(state.micStartWatchdog);state.micStartWatchdog=setTimeout(()=>{if(state.handsFree&&!state.listening){try{state.recognition.stop()}catch{}state.handsFree=false;$("micButton").classList.remove("active");$("micButton").setAttribute("aria-pressed","false");voiceState("MICROPHONE DID NOT START",false);hudNotice("MICROPHONE DID NOT START. ALLOW MICROPHONE FOR THIS SITE IN CHROME, THEN RELOAD.",22000)}},8000)}catch(e){console.warn(e);hudNotice("MICROPHONE START FAILED: "+e.message,18000);state.handsFree=false;$("micButton").setAttribute("aria-pressed","false")}}else{state.recognition.stop();$("micButton").classList.remove("active");voiceState("LISTENING OFF")}});document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>submit(b.dataset.prompt)));
+$("openSettings").addEventListener("click",()=>$("settingsModal").hidden=false);$("closeSettings").addEventListener("click",()=>$("settingsModal").hidden=true);$("settingsModal").addEventListener("click",e=>{if(e.target===$("settingsModal"))$("settingsModal").hidden=true});$("settingsForm").addEventListener("submit",saveSettings);$("connectGoogle").addEventListener("click",connectGoogle);$("chatForm").addEventListener("submit",e=>{e.preventDefault();submit($("prompt").value)});$("micButton").addEventListener("click",()=>{if(!state.recognition)return;state.handsFree=!state.handsFree;$("micButton").setAttribute("aria-pressed",String(state.handsFree));if(state.handsFree){hudNotice("STARTING MICROPHONE — WAITING FOR BROWSER",12000);try{clearTimeout(state.restartTimer);startListening();clearTimeout(state.micStartWatchdog);state.micStartWatchdog=setTimeout(()=>{if(state.handsFree&&!state.listening){try{state.recognition.stop()}catch{}state.handsFree=false;$("micButton").classList.remove("active");$("micButton").setAttribute("aria-pressed","false");voiceState("MICROPHONE DID NOT START",false);hudNotice("MICROPHONE DID NOT START. ALLOW MICROPHONE FOR THIS SITE IN CHROME, THEN RELOAD.",22000)}},8000)}catch(e){console.warn(e);hudNotice("MICROPHONE START FAILED: "+e.message,18000);state.handsFree=false;$("micButton").setAttribute("aria-pressed","false")}}else{state.recognition.stop();$("micButton").classList.remove("active");voiceState("LISTENING OFF")}});document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>submit(b.dataset.prompt)));
 loadSettings();initWave();initVoice();updateClock();setInterval(updateClock,1000);if(state.settings.googleClientId){const retry=()=>{if(!initGoogle())setTimeout(retry,350)};retry()}window.addEventListener("beforeunload",()=>{if(state.audioUrl)URL.revokeObjectURL(state.audioUrl)});
 })();
