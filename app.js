@@ -33,8 +33,8 @@ throw Error("Unknown tool "+name)}
 async function askGroq(text){if(!state.settings.groqKey)throw Error("Add your Groq API Key in Settings first.");const msgs=[{role:"system",content:"You are J.A.R.V.I.S., a concise personal assistant. Use get_local_datetime whenever asked about now/today/current date or time. The browser-local date/time snapshot is "+JSON.stringify(localNow())+". Never claim Google actions succeeded unless the function returned data. Google scopes are read-only; do not attempt changes."},...state.history.slice(-12),{role:"user",content:text}];let answer="";for(let i=0;i<5;i++){const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+state.settings.groqKey},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:msgs,tools,tool_choice:"auto",temperature:.5,max_tokens:900})}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error?.message||"Groq API error "+r.status);const m=j.choices?.[0]?.message;if(!m)throw Error("Groq returned no message.");msgs.push(m);if(m.tool_calls?.length){for(const c of m.tool_calls){let a={};try{a=JSON.parse(c.function.arguments||"{}")}catch{}let result;try{result=await runTool(c.function.name,a)}catch(e){result={error:e.message}}msgs.push({role:"tool",tool_call_id:c.id,content:JSON.stringify(result)})}continue}answer=m.content||"I could not formulate a response.";break}if(!answer)answer="I reached the function-call limit. Please try a more specific request.";state.history.push({role:"user",content:text},{role:"assistant",content:answer});return answer}
 async function speak(text){
 if(state.settings.fishKey){
+voiceState("FISH AUDIO GENERATING",true);
 try{
-voiceState("GENERATING VOICE",true);
 const payload={text,format:"mp3"};
 if(state.settings.fishModel)payload.reference_id=state.settings.fishModel;
 const r=await fetch("https://api.fish.audio/v1/tts",{
@@ -42,22 +42,34 @@ method:"POST",
 headers:{Authorization:"Bearer "+state.settings.fishKey,"Content-Type":"application/json","model":"s3-pro-free"},
 body:JSON.stringify(payload)
 });
-if(!r.ok){let detail="Fish Audio TTS "+r.status;try{const j=await r.json();detail=j.message||j.error?.message||detail}catch{}throw Error(detail)}
+if(!r.ok){
+let detail="HTTP "+r.status;
+try{const j=await r.json();detail=j.message||j.detail||j.error?.message||detail}catch{}
+throw Error(detail);
+}
 const b=await r.blob();
 if(!b.size)throw Error("Fish Audio returned an empty audio file.");
 if(state.audioUrl)URL.revokeObjectURL(state.audioUrl);
 state.audioUrl=URL.createObjectURL(b);
 const a=$("ttsAudio");a.src=state.audioUrl;
-await a.play();
 a.onended=()=>voiceState("AWAITING INPUT");
+await a.play();
+voiceState("FISH AUDIO SPEAKING",true);
 return;
-}catch(e){console.warn("Fish Audio unavailable; using browser speech.",e);hudNotice("FISH AUDIO: "+e.message+" — TRYING DEVICE VOICE")}
+}catch(e){
+console.error("Fish Audio TTS failed:",e);
+voiceState("FISH AUDIO ERROR",false);
+hudNotice("FISH AUDIO ERROR: "+e.message);
+return;
+}
 }
 if("speechSynthesis"in window){
 speechSynthesis.cancel();
 const u=new SpeechSynthesisUtterance(text),voices=speechSynthesis.getVoices(),v=voices.find(x=>/en-GB/i.test(x.lang)&&/male|daniel|george|ryan/i.test(x.name))||voices.find(x=>/en-GB/i.test(x.lang));
 if(v){u.voice=v;u.lang=v.lang}else u.lang="en-GB";
-u.rate=.96;u.pitch=.88;u.onstart=()=>voiceState("SPEAKING",true);u.onend=()=>voiceState("AWAITING INPUT");
+u.rate=.96;u.pitch=.88;
+u.onstart=()=>voiceState("DEVICE VOICE SPEAKING",true);
+u.onend=()=>voiceState("AWAITING INPUT");
 u.onerror=e=>{voiceState("AUDIO ERROR",false);hudNotice("DEVICE SPEECH ERROR: "+e.error)};
 speechSynthesis.speak(u);
 }else{voiceState("AUDIO UNAVAILABLE",false);hudNotice("THIS BROWSER DOES NOT SUPPORT SPEECH OUTPUT")}
