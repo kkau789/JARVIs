@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#031019">
+<title>J.A.R.V.I.S. | Personal AI</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<main class="app">
+<header class="topbar">
+  <a class="brand" href="#" aria-label="JARVIS home"><span class="brand-icon">J</span><span><b>J.A.R.V.I.S.</b><small>PERSONAL INTELLIGENCE SYSTEM</small></span></a>
+  <div class="system-meta"><i class="status-dot"></i><span id="systemStatus">SYSTEM ONLINE</span><span class="meta-divider">|</span><time id="clock">--:--:--</time></div>
+  <button class="gear" id="openSettings" aria-label="Settings" title="Settings">⚙️</button>
+</header>
+<section class="hero">
+  <p class="kicker">◈ NEURAL INTERFACE <span>•</span> SECURE SESSION</p>
+  <h1>GOOD <em id="greeting">EVENING</em>.</h1>
+  <p class="subtitle">At your service. How may I assist you?</p>
+  <div class="reactor" aria-hidden="true"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit orbit-c"></div><div class="reactor-core">J</div><span class="reactor-caption">JARVIS CORE <b id="coreState">STANDBY</b></span></div>
+  <div class="waveform" id="waveform" aria-label="Audio activity waveform"></div>
+  <div class="voice-state" id="voiceState">AWAITING INPUT</div>
+</section>
+<section class="console">
+  <div class="console-head"><span>◈ LIVE CONVERSATION</span><span id="connectionStatus">GROQ NOT CONFIGURED</span></div>
+  <div class="messages" id="messages" aria-live="polite"><article class="message assistant"><label>JARVIS</label><p>Interface initialized. Configure your API credentials in Settings to bring all systems online.</p></article></div>
+  <form class="composer" id="chatForm"><button type="button" id="micButton" class="mic" aria-label="Start voice input" title="Voice input">🎙</button><input id="prompt" autocomplete="off" placeholder="Enter a command or message…" aria-label="Message"><button class="send" id="sendButton" type="submit">SEND <span>➤</span></button></form>
+  <div class="shortcuts"><button data-prompt="What is the exact local date, time and timezone?">LOCAL TIME</button><button data-prompt="Show my upcoming calendar events.">CALENDAR</button><button data-prompt="Show my recent Gmail messages.">GMAIL</button></div>
+</section>
+<footer><span>J.A.R.V.I.S. INTERFACE <b>v1.0</b></span><span>VOICE • INTELLIGENCE • AUTOMATION</span></footer>
+</main>
+<div class="modal" id="settingsModal" hidden>
+  <section class="settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-head"><div><span class="kicker">CONFIGURATION</span><h2 id="settingsTitle">System Settings</h2></div><button id="closeSettings" class="close" aria-label="Close settings">✕</button></div>
+    <form id="settingsForm">
+      <label>Groq API Key<input id="groqKey" type="password" autocomplete="off" placeholder="gsk_…"></label>
+      <label>Fish Audio API Key<input id="fishKey" type="password" autocomplete="off" placeholder="Fish Audio API key"></label>
+      <label>Fish Audio Model ID<input id="fishModel" type="text" autocomplete="off" placeholder="Model ID (e.g. s3-pro)"></label>
+      <label>Google OAuth Client ID<input id="googleClientId" type="text" autocomplete="off" placeholder="…apps.googleusercontent.com"></label>
+      <div class="settings-buttons"><button class="send" type="submit">SAVE SETTINGS</button><button class="connect" id="connectGoogle" type="button">CONNECT GOOGLE ACCOUNT</button></div>
+    </form>
+    <p class="security-note">Credentials are stored in this browser's localStorage. Do not use this client-only setup on an untrusted public site; browser storage and API requests are accessible to page scripts. A secure backend proxy is recommended for production.</p>
+    <p class="google-status" id="googleStatus">Google account not connected.</p>
+  </section>
+</div>
+<audio id="ttsAudio" hidden></audio>
+</body></html>
