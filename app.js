@@ -165,9 +165,14 @@ state.recognition.onend=()=>{
 clearTimeout(state.micStartWatchdog);
 state.recognitionRunning=false;
 state.listening=false;
-if(state.handsFree){$("micButton").classList.add("active");if(!state.busy)scheduleListeningRestart(500)}
-else{$("micButton").classList.remove("active");$("micButton").setAttribute("aria-pressed","false");}
-else if(!state.handsFree&&!state.busy)voiceState("AWAITING INPUT");
+if(state.handsFree){
+$("micButton").classList.add("active");
+if(!state.busy)scheduleListeningRestart(500);
+}else{
+$("micButton").classList.remove("active");
+$("micButton").setAttribute("aria-pressed","false");
+if(!state.busy)voiceState("AWAITING INPUT");
+}
 };
 }
 function initWave(){for(let i=0;i<43;i++){const b=document.createElement("i");b.style.setProperty("--height",(7+Math.round(Math.abs(Math.sin(i*.47))*25))+"px");b.style.setProperty("--delay",(-i%9*.11)+"s");$("waveform").append(b)}}
