@@ -32,25 +32,24 @@ if(name==="contacts_search"){const x=await googleApi("people/v1/people/me/connec
 throw Error("Unknown tool "+name)}
 async function askGroq(text){if(!state.settings.groqKey)throw Error("Add your Groq API Key in Settings first.");const msgs=[{role:"system",content:"You are J.A.R.V.I.S., a concise personal assistant. Use get_local_datetime whenever asked about now/today/current date or time. The browser-local date/time snapshot is "+JSON.stringify(localNow())+". Never claim Google actions succeeded unless the function returned data. Google scopes are read-only; do not attempt changes."},...state.history.slice(-12),{role:"user",content:text}];let answer="";for(let i=0;i<5;i++){const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+state.settings.groqKey},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:msgs,tools,tool_choice:"auto",temperature:.5,max_tokens:900})}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error?.message||"Groq API error "+r.status);const m=j.choices?.[0]?.message;if(!m)throw Error("Groq returned no message.");msgs.push(m);if(m.tool_calls?.length){for(const c of m.tool_calls){let a={};try{a=JSON.parse(c.function.arguments||"{}")}catch{}let result;try{result=await runTool(c.function.name,a)}catch(e){result={error:e.message}}msgs.push({role:"tool",tool_call_id:c.id,content:JSON.stringify(result)})}continue}answer=m.content||"I could not formulate a response.";break}if(!answer)answer="I reached the function-call limit. Please try a more specific request.";state.history.push({role:"user",content:text},{role:"assistant",content:answer});return answer}
 async function speak(text){
-  if(!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)){
-    voiceState("TEXT TO SPEECH UNAVAILABLE",false);
-    hudNotice("THIS BROWSER DOES NOT SUPPORT TEXT-TO-SPEECH",18000);
-    return;
-  }
-  speechSynthesis.cancel();
-  const utterance=new SpeechSynthesisUtterance(text);
-  utterance.lang="en-GB";
-  utterance.rate=0.96;
-  utterance.pitch=0.9;
-  const voices=speechSynthesis.getVoices();
-  const preferred=voices.find(v=>/^en-GB/i.test(v.lang));
-  if(preferred)utterance.voice=preferred;
-  await new Promise((resolve,reject)=>{
-    utterance.onstart=()=>voiceState("JARVIS SPEAKING",true);
-    utterance.onend=()=>{voiceState("AWAITING INPUT");resolve()};
-    utterance.onerror=ev=>{voiceState("SPEECH ERROR",false);reject(Error("Browser speech failed: "+ev.error))};
-    speechSynthesis.speak(utterance);
-  });
+if(!("speechSynthesis" in window)){
+voiceState("AUDIO UNAVAILABLE",false);
+hudNotice("TEXT-TO-SPEECH IS NOT SUPPORTED IN THIS BROWSER",18000);
+return;
+}
+speechSynthesis.cancel();
+await new Promise((resolve,reject)=>{
+const u=new SpeechSynthesisUtterance(text);
+const voices=speechSynthesis.getVoices();
+const v=voices.find(x=>/en-GB/i.test(x.lang)&&/male|daniel|george|ryan/i.test(x.name))||voices.find(x=>/en-GB/i.test(x.lang))||voices.find(x=>/^en/i.test(x.lang));
+if(v){u.voice=v;u.lang=v.lang}else u.lang="en-GB";
+u.rate=.96;
+u.pitch=.92;
+u.onstart=()=>voiceState("JARVIS SPEAKING",true);
+u.onend=()=>{voiceState("AWAITING INPUT");resolve()};
+u.onerror=e=>{voiceState("AUDIO ERROR",false);hudNotice("BROWSER SPEECH ERROR: "+e.error,18000);reject(Error("Browser speech failed: "+e.error))};
+speechSynthesis.speak(u);
+});
 }
 async function submit(text){text=text.trim();if(!text||state.busy)return;state.busy=true;if(state.handsFree&&state.recognition){try{state.recognition.stop()}catch(e){console.warn("Could not pause microphone",e)}}hudNotice("HEARD YOU — PROCESSING");addMessage("user",text);$("prompt").value="";$("sendButton").disabled=true;status("PROCESSING");voiceState("PROCESSING",true);const p=addMessage("assistant","Processing…");try{const answer=await askGroq(text);p.textContent=answer;hudNotice(answer,18000);await speak(answer)}catch(e){p.textContent=e.message;p.parentElement.classList.add("error");voiceState("ERROR",false);state.lastError="JARVIS ERROR: "+e.message;console.error(state.lastError,e)}finally{$("sendButton").disabled=false;$("systemStatus").textContent="SYSTEM ONLINE";state.busy=false;if(state.handsFree&&state.recognition)scheduleListeningRestart(500);else if($("ttsAudio").paused)voiceState("AWAITING INPUT");if(state.lastError){const msg=state.lastError;state.lastError="";state.noticeUntil=Date.now()+20000;hudNotice(msg,20000)}}}
 function scheduleListeningRestart(delay=450){
