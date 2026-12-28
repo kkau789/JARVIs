@@ -51,10 +51,21 @@ const b=await r.blob();
 if(!b.size)throw Error("Fish Audio returned an empty audio file.");
 if(state.audioUrl)URL.revokeObjectURL(state.audioUrl);
 state.audioUrl=URL.createObjectURL(b);
-const a=$("ttsAudio");a.src=state.audioUrl;
-a.onended=()=>voiceState("AWAITING INPUT");
-await a.play();
+const a=$("ttsAudio");
+a.pause();
+a.src=state.audioUrl;
 voiceState("FISH AUDIO SPEAKING",true);
+// Keep the conversation busy until the entire reply has played. This prevents
+// hands-free recognition from reopening and transcribing JARVIS's own voice.
+await new Promise((resolve,reject)=>{
+const cleanup=()=>{a.removeEventListener("ended",ended);a.removeEventListener("error",failed)};
+const ended=()=>{cleanup();resolve()};
+const failed=()=>{cleanup();reject(Error("Audio playback failed in this browser."))};
+a.addEventListener("ended",ended,{once:true});
+a.addEventListener("error",failed,{once:true});
+a.play().catch(e=>{cleanup();reject(e)});
+});
+voiceState("AWAITING INPUT");
 return;
 }catch(e){
 console.error("Fish Audio TTS failed:",e);
@@ -65,17 +76,19 @@ return;
 }
 if("speechSynthesis"in window){
 speechSynthesis.cancel();
+await new Promise((resolve,reject)=>{
 const u=new SpeechSynthesisUtterance(text),voices=speechSynthesis.getVoices(),v=voices.find(x=>/en-GB/i.test(x.lang)&&/male|daniel|george|ryan/i.test(x.name))||voices.find(x=>/en-GB/i.test(x.lang));
 if(v){u.voice=v;u.lang=v.lang}else u.lang="en-GB";
 u.rate=.96;u.pitch=.88;
 u.onstart=()=>voiceState("DEVICE VOICE SPEAKING",true);
-u.onend=()=>voiceState("AWAITING INPUT");
-u.onerror=e=>{voiceState("AUDIO ERROR",false);hudNotice("DEVICE SPEECH ERROR: "+e.error)};
+u.onend=()=>{voiceState("AWAITING INPUT");resolve()};
+u.onerror=e=>{voiceState("AUDIO ERROR",false);hudNotice("DEVICE SPEECH ERROR: "+e.error);reject(Error("Device speech failed: "+e.error))};
 speechSynthesis.speak(u);
+});
 }else{voiceState("AUDIO UNAVAILABLE",false);hudNotice("THIS BROWSER DOES NOT SUPPORT SPEECH OUTPUT")}
 }
 async function submit(text){text=text.trim();if(!text||state.busy)return;if(state.handsFree&&state.recognition){try{state.recognition.stop()}catch{}}hudNotice("HEARD YOU — PROCESSING");addMessage("user",text);$("prompt").value="";state.busy=true;$("sendButton").disabled=true;status("PROCESSING");voiceState("PROCESSING",true);const p=addMessage("assistant","Processing…");try{const answer=await askGroq(text);p.textContent=answer;hudNotice(answer,18000);await speak(answer)}catch(e){p.textContent=e.message;p.parentElement.classList.add("error");hudNotice("JARVIS ERROR: "+e.message);voiceState("ERROR",false)}finally{state.busy=false;$("sendButton").disabled=false;$("systemStatus").textContent="SYSTEM ONLINE";if($("ttsAudio").paused)voiceState("AWAITING INPUT");if(state.handsFree&&state.recognition){try{state.recognition.start()}catch(e){console.warn("Could not resume microphone",e)}}}}
-function initVoice(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$("micButton").disabled=true;$("micButton").title="Speech recognition unavailable in this browser";return}state.recognition=new SR();state.recognition.lang="en-GB";state.recognition.interimResults=true;state.recognition.continuous=true;state.recognition.onstart=()=>{state.listening=true;hudNotice("MICROPHONE ACTIVE — SPEAK NOW");$("micButton").classList.add("active");voiceState("LISTENING",true)};state.recognition.onresult=e=>{let s="";for(let i=e.resultIndex;i<e.results.length;i++)s+=e.results[i][0].transcript;$("prompt").value=s;if(e.results[e.results.length-1].isFinal)submit(s)};state.recognition.onerror=e=>{voiceState("VOICE INPUT: "+e.error.toUpperCase());hudNotice("MICROPHONE ERROR: "+e.error.toUpperCase())};state.recognition.onend=()=>{if(state.handsFree&&!state.busy){try{state.recognition.start();return}catch(e){console.warn(e);hudNotice("MICROPHONE COULD NOT RESTART")}}state.listening=false;$("micButton").classList.remove("active");$("micButton").setAttribute("aria-pressed","false");if(!$("ttsAudio").src)voiceState("AWAITING INPUT")}}
+function initVoice(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$("micButton").disabled=true;$("micButton").title="Speech recognition unavailable in this browser";return}state.recognition=new SR();state.recognition.lang="en-GB";state.recognition.interimResults=true;state.recognition.continuous=true;state.recognition.onstart=()=>{state.listening=true;hudNotice("MICROPHONE ACTIVE — SPEAK NOW");$("micButton").classList.add("active");voiceState("LISTENING",true)};state.recognition.onresult=e=>{if(state.busy)return;let s="";for(let i=e.resultIndex;i<e.results.length;i++)s+=e.results[i][0].transcript;$("prompt").value=s;if(e.results[e.results.length-1].isFinal)submit(s)};state.recognition.onerror=e=>{voiceState("VOICE INPUT: "+e.error.toUpperCase());hudNotice("MICROPHONE ERROR: "+e.error.toUpperCase())};state.recognition.onend=()=>{if(state.handsFree&&!state.busy){try{state.recognition.start();return}catch(e){console.warn(e);hudNotice("MICROPHONE COULD NOT RESTART")}}state.listening=false;$("micButton").classList.remove("active");$("micButton").setAttribute("aria-pressed","false");if(!$("ttsAudio").src)voiceState("AWAITING INPUT")}}
 function initWave(){for(let i=0;i<43;i++){const b=document.createElement("i");b.style.setProperty("--height",(7+Math.round(Math.abs(Math.sin(i*.47))*25))+"px");b.style.setProperty("--delay",(-i%9*.11)+"s");$("waveform").append(b)}}
 $("openSettings").addEventListener("click",()=>$("settingsModal").hidden=false);$("closeSettings").addEventListener("click",()=>$("settingsModal").hidden=true);$("settingsModal").addEventListener("click",e=>{if(e.target===$("settingsModal"))$("settingsModal").hidden=true});$("settingsForm").addEventListener("submit",saveSettings);$("connectGoogle").addEventListener("click",connectGoogle);$("chatForm").addEventListener("submit",e=>{e.preventDefault();submit($("prompt").value)});$("micButton").addEventListener("click",()=>{if(!state.recognition)return;state.handsFree=!state.handsFree;$("micButton").setAttribute("aria-pressed",String(state.handsFree));if(state.handsFree){hudNotice("STARTING MICROPHONE");try{state.recognition.start()}catch(e){console.warn(e);hudNotice("MICROPHONE START FAILED — CHECK PERMISSION");state.handsFree=false;$("micButton").setAttribute("aria-pressed","false")}}else{state.recognition.stop();$("micButton").classList.remove("active");voiceState("LISTENING OFF")}});document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>submit(b.dataset.prompt)));
 loadSettings();initWave();initVoice();updateClock();setInterval(updateClock,1000);if(state.settings.googleClientId){const retry=()=>{if(!initGoogle())setTimeout(retry,350)};retry()}window.addEventListener("beforeunload",()=>{if(state.audioUrl)URL.revokeObjectURL(state.audioUrl)});
