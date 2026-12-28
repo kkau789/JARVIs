@@ -1,0 +1,111 @@
+/**
+ * JARVIS Groq proxy for Cloudflare Workers.
+ *
+ * Configure these Worker variables/secrets:
+ *   GROQ_API_KEY       (secret)
+ *   JARVIS_ACCESS_CODE (secret; long random value shared only with family)
+ *   ALLOWED_ORIGIN     (variable; https://kkau789.github.io)
+ *
+ * Route: POST /api/chat
+ */
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+const MAX_BODY_BYTES = 64 * 1024;
+const MAX_TOKENS = 900;
+const ALLOWED_MODELS = new Set(["openai/gpt-oss-120b"]);
+
+function corsHeaders(origin, allowedOrigin) {
+  return {
+    "Access-Control-Allow-Origin": origin === allowedOrigin ? origin : "null",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Jarvis-Access",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+  };
+}
+
+function json(body, status, headers = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", ...headers },
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get("Origin") || "";
+    const allowedOrigin = env.ALLOWED_ORIGIN || "https://kkau789.github.io";
+    const cors = corsHeaders(origin, allowedOrigin);
+
+    if (request.method === "OPTIONS") {
+      if (origin !== allowedOrigin) return new Response(null, { status: 403 });
+      return new Response(null, { status: 204, headers: cors });
+    }
+
+    const url = new URL(request.url);
+    if (url.pathname !== "/api/chat" || request.method !== "POST") {
+      return json({ error: { message: "Not found" } }, 404, cors);
+    }
+    if (origin !== allowedOrigin) {
+      return json({ error: { message: "Origin not allowed" } }, 403, cors);
+    }
+    if (!env.GROQ_API_KEY || !env.JARVIS_ACCESS_CODE) {
+      return json({ error: { message: "JARVIS backend is not configured." } }, 503, cors);
+    }
+    if (request.headers.get("X-Jarvis-Access") !== env.JARVIS_ACCESS_CODE) {
+      return json({ error: { message: "Family access code is incorrect." } }, 401, cors);
+    }
+
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > MAX_BODY_BYTES) {
+      return json({ error: { message: "Request is too large." } }, 413, cors);
+    }
+
+    let payload;
+    try {
+      const raw = await request.text();
+      if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
+        return json({ error: { message: "Request is too large." } }, 413, cors);
+      }
+      payload = JSON.parse(raw);
+    } catch {
+      return json({ error: { message: "Invalid JSON request." } }, 400, cors);
+    }
+
+    if (!payload || !Array.isArray(payload.messages) || payload.messages.length > 40) {
+      return json({ error: { message: "Invalid chat messages." } }, 400, cors);
+    }
+    const model = ALLOWED_MODELS.has(payload.model) ? payload.model : "openai/gpt-oss-120b";
+    const safePayload = {
+      model,
+      messages: payload.messages,
+      tools: Array.isArray(payload.tools) ? payload.tools.slice(0, 12) : undefined,
+      tool_choice: payload.tool_choice || "auto",
+      temperature: typeof payload.temperature === "number"
+        ? Math.min(1, Math.max(0, payload.temperature))
+        : 0.5,
+      max_tokens: Math.min(MAX_TOKENS, Math.max(1, Number(payload.max_tokens) || MAX_TOKENS)),
+    };
+
+    try {
+      const upstream = await fetch(GROQ_URL, {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + env.GROQ_API_KEY,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(safePayload),
+      });
+      const body = await upstream.text();
+      return new Response(body, {
+        status: upstream.status,
+        headers: {
+          ...cors,
+          "Content-Type": upstream.headers.get("Content-Type") || "application/json",
+          "Cache-Control": "no-store",
+        },
+      });
+    } catch {
+      return json({ error: { message: "Could not reach the AI service. Please try again." } }, 502, cors);
+    }
+  },
+};
