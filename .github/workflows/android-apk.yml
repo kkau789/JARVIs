@@ -30,7 +30,8 @@ jobs:
       - name: Prepare web assets
         run: |
           mkdir -p www
-          cp index.html app.js style.css HUD.png www/
+          cp index.html app.js native-bridge.js style.css HUD.png www/
+          npx esbuild native-bridge.js --bundle --format=iife --outfile=www/native-bridge.js
           sed -i 's#href="style.css?v=#href="style.css?v=#' www/index.html
 
       - name: Add Android platform
