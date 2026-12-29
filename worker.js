@@ -13,9 +13,15 @@ const MAX_BODY_BYTES = 64 * 1024;
 const MAX_TOKENS = 900;
 const ALLOWED_MODELS = new Set(["openai/gpt-oss-120b"]);
 
-function corsHeaders(origin, allowedOrigin) {
+function allowedOrigins(env) {
+  const configured = (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "https://kkau789.github.io")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  return new Set([...configured, "https://localhost", "http://localhost"]);
+}
+
+function corsHeaders(origin, allowed) {
   return {
-    "Access-Control-Allow-Origin": origin === allowedOrigin ? origin : "null",
+    "Access-Control-Allow-Origin": allowed.has(origin) ? origin : "null",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, X-Jarvis-Access",
     "Access-Control-Max-Age": "86400",
@@ -33,11 +39,11 @@ function json(body, status, headers = {}) {
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
-    const allowedOrigin = env.ALLOWED_ORIGIN || "https://kkau789.github.io";
-    const cors = corsHeaders(origin, allowedOrigin);
+    const allowed = allowedOrigins(env);
+    const cors = corsHeaders(origin, allowed);
 
     if (request.method === "OPTIONS") {
-      if (origin !== allowedOrigin) return new Response(null, { status: 403 });
+      if (!allowed.has(origin)) return new Response(null, { status: 403 });
       return new Response(null, { status: 204, headers: cors });
     }
 
@@ -45,7 +51,7 @@ export default {
     if (url.pathname !== "/api/chat" || request.method !== "POST") {
       return json({ error: { message: "Not found" } }, 404, cors);
     }
-    if (origin !== allowedOrigin) {
+    if (!allowed.has(origin)) {
       return json({ error: { message: "Origin not allowed" } }, 403, cors);
     }
     if (!env.GROQ_API_KEY || !env.JARVIS_ACCESS_CODE) {
