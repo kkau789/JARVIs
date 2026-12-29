@@ -1,11 +1,13 @@
 {
-  "name": "jarvis-android",
+  "name": "jarvis-desktop",
   "version": "1.0.0",
   "private": true,
-  "description": "JARVIS Android wrapper build",
+  "description": "JARVIS desktop assistant for Windows",
+  "main": "electron-main.cjs",
   "scripts": {
     "android:sync": "cap sync android",
-    "build:native": "esbuild native-bridge.js --bundle --format=iife --outfile=www/native-bridge.js"
+    "build:native": "esbuild native-bridge.js --bundle --format=iife --outfile=www/native-bridge.js",
+    "desktop:dist": "electron-builder --win nsis --x64"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",
@@ -15,6 +17,37 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.3",
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.25.0",
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.jarvis.assistant.desktop",
+    "productName": "JARVIS",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "index.html",
+      "app.js",
+      "style.css",
+      "HUD.png",
+      "electron-main.cjs",
+      "electron-bridge.js"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   }
 }
