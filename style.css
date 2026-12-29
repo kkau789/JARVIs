@@ -21,12 +21,12 @@ body{font-family:Arial,sans-serif}
 .settings h2{margin:7px 0 0;font-size:20px;font-weight:500}
 .close{width:32px;height:32px;border:1px solid var(--cyan-soft);background:transparent;color:var(--cyan);cursor:pointer}
 .settings label{display:block;margin:13px 0;color:#b9dce3;font-size:13px}
-.settings input{display:block;width:100%;margin-top:6px;padding:10px 11px;border:1px solid rgba(92,236,255,.25);border-radius:2px;background:#03131c;color:#fff;font:14px Arial,sans-serif;outline:none}
-.settings input:focus{border-color:var(--cyan);box-shadow:0 0 9px rgba(92,236,255,.15)}
+.settings input,.settings select{display:block;width:100%;margin-top:6px;padding:10px 11px;border:1px solid rgba(92,236,255,.25);border-radius:2px;background:#03131c;color:#fff;font:14px Arial,sans-serif;outline:none}
+.settings select{width:100%;margin-top:6px;padding:10px 11px;border:1px solid rgba(92,236,255,.25);border-radius:2px;background:#03131c;color:#fff;font:14px Arial,sans-serif;outline:none}.settings input:focus,.settings select:focus{border-color:var(--cyan);box-shadow:0 0 9px rgba(92,236,255,.15)}
 .settings-buttons{display:flex;gap:9px;flex-wrap:wrap;margin-top:18px}
 .save,.connect{min-height:38px;padding:0 12px;border:1px solid var(--cyan);background:rgba(0,180,205,.12);color:var(--cyan);font-size:10px;letter-spacing:.7px;cursor:pointer}
 .save:hover,.connect:hover{background:rgba(0,200,225,.23)}
-.security-note,.google-status{font-size:11px;line-height:1.5;color:#8eafb8}
+.voice-test{margin:0 0 12px}.security-note,.google-status{font-size:11px;line-height:1.5;color:#8eafb8}
 .google-status{padding:9px;border:1px solid var(--cyan-soft)}
 @keyframes mic-pulse{0%,100%{box-shadow:0 0 7px rgba(69,255,224,.35),0 0 15px rgba(69,255,224,.2)}50%{box-shadow:0 0 12px rgba(69,255,224,.8),0 0 25px rgba(69,255,224,.48)}}
 @media(max-width:480px){.power-mic{width:40px;height:40px}.gear{width:28px;height:28px}}
