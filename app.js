@@ -51,13 +51,25 @@ hudNotice("TEXT-TO-SPEECH IS NOT SUPPORTED IN THIS BROWSER",18000);
 return;
 }
 speechSynthesis.cancel();
+let voices=speechSynthesis.getVoices();
+if(!voices.length){
+await new Promise(resolve=>{
+const done=()=>{speechSynthesis.removeEventListener("voiceschanged",done);resolve()};
+speechSynthesis.addEventListener("voiceschanged",done,{once:true});
+setTimeout(done,900);
+});
+voices=speechSynthesis.getVoices();
+}
+const british=voices.filter(v=>/^en[-_]GB/i.test(v.lang));
+const english=voices.filter(v=>/^en/i.test(v.lang));
+const namedMale= v=>/(male|daniel|arthur|george|ryan|oliver|james)/i.test(v.name);
+const voice=british.find(namedMale)||british[0]||english.find(namedMale)||english[0];
 await new Promise((resolve,reject)=>{
 const u=new SpeechSynthesisUtterance(text);
-const voices=speechSynthesis.getVoices();
-const v=voices.find(x=>/en-GB/i.test(x.lang)&&/male|daniel|george|ryan/i.test(x.name))||voices.find(x=>/en-GB/i.test(x.lang))||voices.find(x=>/^en/i.test(x.lang));
-if(v){u.voice=v;u.lang=v.lang}else u.lang="en-GB";
-u.rate=.96;
-u.pitch=.92;
+if(voice){u.voice=voice;u.lang=voice.lang}else u.lang="en-GB";
+u.rate=.92;
+u.pitch=.82;
+u.volume=1;
 u.onstart=()=>voiceState("JARVIS SPEAKING",true);
 u.onend=()=>{voiceState("AWAITING INPUT");resolve()};
 u.onerror=e=>{voiceState("AUDIO ERROR",false);hudNotice("BROWSER SPEECH ERROR: "+e.error,18000);reject(Error("Browser speech failed: "+e.error))};
