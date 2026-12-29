@@ -79,7 +79,8 @@ voices=speechSynthesis.getVoices();
 const british=voices.filter(v=>/^en[-_]GB/i.test(v.lang));
 const english=voices.filter(v=>/^en/i.test(v.lang));
 const namedMale= v=>/(male|daniel|arthur|george|ryan|oliver|james)/i.test(v.name);
-const chosenURI=state.settings.voiceURI||$("voiceSelect")?.value||"";\nconst voice=voices.find(v=>chosenURI&&v.voiceURI===chosenURI)||english.find(namedMale)||british.find(namedMale)||voices.find(v=>/male/i.test(v.name))||british[0]||english[0];
+const chosenURI=state.settings.voiceURI||$("voiceSelect")?.value||"";
+const voice=voices.find(v=>chosenURI&&v.voiceURI===chosenURI)||english.find(namedMale)||british.find(namedMale)||voices.find(v=>/male/i.test(v.name))||british[0]||english[0];
 await new Promise((resolve,reject)=>{
 const u=new SpeechSynthesisUtterance(text);
 if(voice){u.voice=voice;u.lang=voice.lang}else u.lang="en-GB";
@@ -166,7 +167,9 @@ if(!state.busy)voiceState("AWAITING INPUT");
 };
 }
 function initWave(){for(let i=0;i<43;i++){const b=document.createElement("i");b.style.setProperty("--height",(7+Math.round(Math.abs(Math.sin(i*.47))*25))+"px");b.style.setProperty("--delay",(-i%9*.11)+"s");$("waveform").append(b)}}
-$("openSettings").addEventListener("click",()=>{populateVoices();$("settingsModal").hidden=false});\n$("voiceSelect").addEventListener("change",()=>{state.settings.voiceURI=$("voiceSelect").value;localStorage.setItem(STORE,JSON.stringify(state.settings))});\n$("testVoice").addEventListener("click",()=>{const v=speechSynthesis.getVoices().find(x=>x.voiceURI===$("voiceSelect").value);if(!v){hudNotice("Choose an English voice first",8000);return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Hello. I am JARVIS, your personal assistant. How may I help you?");u.voice=v;u.lang=v.lang;u.rate=.92;u.pitch=1;u.volume=1;speechSynthesis.speak(u)});$("closeSettings").addEventListener("click",()=>$("settingsModal").hidden=true);$("settingsModal").addEventListener("click",e=>{if(e.target===$("settingsModal"))$("settingsModal").hidden=true});$("settingsForm").addEventListener("submit",saveSettings);$("connectGoogle").addEventListener("click",connectGoogle);$("chatForm").addEventListener("submit",e=>{e.preventDefault();submit($("prompt").value)});$("micButton").addEventListener("click",()=>{
+$("openSettings").addEventListener("click",()=>{populateVoices();$("settingsModal").hidden=false});
+$("voiceSelect").addEventListener("change",()=>{state.settings.voiceURI=$("voiceSelect").value;localStorage.setItem(STORE,JSON.stringify(state.settings))});
+$("testVoice").addEventListener("click",()=>{const v=speechSynthesis.getVoices().find(x=>x.voiceURI===$("voiceSelect").value);if(!v){hudNotice("Choose an English voice first",8000);return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Hello. I am JARVIS, your personal assistant. How may I help you?");u.voice=v;u.lang=v.lang;u.rate=.92;u.pitch=1;u.volume=1;speechSynthesis.speak(u)});$("closeSettings").addEventListener("click",()=>$("settingsModal").hidden=true);$("settingsModal").addEventListener("click",e=>{if(e.target===$("settingsModal"))$("settingsModal").hidden=true});$("settingsForm").addEventListener("submit",saveSettings);$("connectGoogle").addEventListener("click",connectGoogle);$("chatForm").addEventListener("submit",e=>{e.preventDefault();submit($("prompt").value)});$("micButton").addEventListener("click",()=>{
   if(!state.recognition){
     hudNotice("SPEECH-TO-TEXT IS NOT AVAILABLE IN THIS BROWSER. OPEN JARVIS IN GOOGLE CHROME.",20000);
     return;
