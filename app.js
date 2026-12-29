@@ -85,8 +85,9 @@ function initWave(){for(let i=0;i<43;i++){const b=document.createElement("i");b.
 $("openSettings").addEventListener("click",()=>{populateVoices();$("settingsModal").hidden=false});
 $("voiceSelect").addEventListener("change",()=>{state.settings.voiceURI=$("voiceSelect").value;localStorage.setItem(STORE,JSON.stringify(state.settings))});
 $("testVoice").addEventListener("click",()=>{speak("Hello. I am JARVIS, your personal assistant. How may I help you?")});$("closeSettings").addEventListener("click",()=>$("settingsModal").hidden=true);$("settingsModal").addEventListener("click",e=>{if(e.target===$("settingsModal"))$("settingsModal").hidden=true});$("settingsForm").addEventListener("submit",saveSettings);$("connectGoogle").addEventListener("click",connectGoogle);$("chatForm").addEventListener("submit",e=>{e.preventDefault();submit($("prompt").value)});$("micButton").addEventListener("click",()=>{
-  if(!state.recognition){
-    hudNotice("SPEECH-TO-TEXT IS NOT AVAILABLE IN THIS BROWSER. OPEN JARVIS IN GOOGLE CHROME.",20000);
+  const nativeSpeech=!!window.JarvisNative?.SpeechRecognition;
+  if(!nativeSpeech&&!state.recognition){
+    hudNotice("SPEECH-TO-TEXT IS NOT AVAILABLE IN THIS BROWSER.",20000);
     return;
   }
   state.handsFree=!state.handsFree;
@@ -97,7 +98,9 @@ $("testVoice").addEventListener("click",()=>{speak("Hello. I am JARVIS, your per
     startListening();
   }else{
     clearTimeout(state.restartTimer);
-    try{state.recognition.stop()}catch{}
+    if(nativeSpeech)window.JarvisNative.SpeechRecognition.stop().catch(e=>console.warn("Could not stop Android speech",e));
+    if(state.recognition){try{state.recognition.stop()}catch{}}
+    state.recognitionRunning=false;
     $("micButton").classList.remove("active");
     voiceState("LISTENING OFF");
     hudNotice("MICROPHONE OFF");
