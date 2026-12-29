@@ -63,7 +63,7 @@ voices=speechSynthesis.getVoices();
 const british=voices.filter(v=>/^en[-_]GB/i.test(v.lang));
 const english=voices.filter(v=>/^en/i.test(v.lang));
 const namedMale= v=>/(male|daniel|arthur|george|ryan|oliver|james)/i.test(v.name);
-const voice=british.find(namedMale)||british[0]||english.find(namedMale)||english[0];
+const voice=english.find(namedMale)||british.find(namedMale)||voices.find(v=>/male/i.test(v.name))||british[0]||english[0];
 await new Promise((resolve,reject)=>{
 const u=new SpeechSynthesisUtterance(text);
 if(voice){u.voice=voice;u.lang=voice.lang}else u.lang="en-GB";
