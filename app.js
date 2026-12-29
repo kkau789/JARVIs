@@ -3,7 +3,7 @@
 "use strict";
 const $=id=>document.getElementById(id), STORE="jarvis.settings.v1";
 const SCOPES=["https://www.googleapis.com/auth/gmail.readonly","https://www.googleapis.com/auth/gmail.send","https://www.googleapis.com/auth/calendar.readonly","https://www.googleapis.com/auth/calendar.events","https://www.googleapis.com/auth/drive.readonly","https://www.googleapis.com/auth/drive.file","https://www.googleapis.com/auth/tasks.readonly","https://www.googleapis.com/auth/tasks","https://www.googleapis.com/auth/contacts.readonly","https://www.googleapis.com/auth/contacts"].join(" ");
-const state={handsFree:false,settings:{workerUrl:"https://jarvis-backend.guptamanishankar22.workers.dev",accessCode:"",googleClientId:""},history:[],token:null,tokenClient:null,recognition:null,recognitionRunning:false,listening:false,busy:false,audioUrl:null,noticeUntil:0};
+const state={handsFree:false,settings:{voiceURI:"",workerUrl:"https://jarvis-backend.guptamanishankar22.workers.dev",accessCode:"",googleClientId:""},history:[],token:null,tokenClient:null,recognition:null,recognitionRunning:false,listening:false,busy:false,audioUrl:null,noticeUntil:0};
 const tools=[
 {type:"function",function:{name:"get_local_datetime",description:"Return the current browser-local date, time, timezone and UTC offset. Use this for current time/date questions.",parameters:{type:"object",properties:{},required:[]}}},
 {type:"function",function:{name:"gmail_recent_messages",description:"Read recent Gmail messages.",parameters:{type:"object",properties:{maxResults:{type:"integer"}},required:[]}}},
@@ -26,7 +26,7 @@ function updateClock(){const d=new Date();$("clock").textContent=new Intl.DateTi
 function addMessage(role,text,error=false){const a=document.createElement("article");a.className="message "+role+(error?" error":"");const l=document.createElement("label");l.textContent=role==="user"?"YOU":"JARVIS";const p=document.createElement("p");p.textContent=text;a.append(l,p);$("messages").append(a);$("messages").scrollTop=$("messages").scrollHeight;return p}
 function loadSettings(){try{state.settings={...state.settings,...JSON.parse(localStorage.getItem(STORE)||"{}")}}catch{}$("workerUrl").value=state.settings.workerUrl;$("accessCode").value=state.settings.accessCode;$("googleClientId").value=state.settings.googleClientId;updateConnection()}
 function updateConnection(){$("connectionStatus").textContent=state.settings.workerUrl&&state.settings.accessCode?"JARVIS BACKEND READY":"BACKEND NOT CONFIGURED"}
-function saveSettings(e){e.preventDefault();state.settings={workerUrl:$("workerUrl").value.trim().replace(/\/+$/,""),accessCode:$("accessCode").value.trim(),googleClientId:$("googleClientId").value.trim()};localStorage.setItem(STORE,JSON.stringify(state.settings));updateConnection();if(state.settings.googleClientId)initGoogle();$("settingsModal").hidden=true;status("SETTINGS SAVED");setTimeout(()=>status("SYSTEM ONLINE"),1500)}
+function saveSettings(e){e.preventDefault();state.settings={voiceURI:$("voiceSelect").value,workerUrl:$("workerUrl").value.trim().replace(/\/+$/,""),accessCode:$("accessCode").value.trim(),googleClientId:$("googleClientId").value.trim()};localStorage.setItem(STORE,JSON.stringify(state.settings));updateConnection();if(state.settings.googleClientId)initGoogle();$("settingsModal").hidden=true;status("SETTINGS SAVED");setTimeout(()=>status("SYSTEM ONLINE"),1500)}
 function initGoogle(){if(!state.settings.googleClientId||!window.google?.accounts?.oauth2)return false;state.tokenClient=google.accounts.oauth2.initTokenClient({client_id:state.settings.googleClientId,scope:SCOPES,callback:r=>{if(r.error){$("googleStatus").textContent="Google authorization failed: "+r.error;return}state.token=r.access_token;$("googleStatus").textContent="Google connected for this browser session (read and create permissions).";$("connectionStatus").textContent="GOOGLE CONNECTED"}});return true}
 function connectGoogle(){if(!state.settings.googleClientId){$("googleStatus").textContent="Enter and save your Google Client ID first.";return}if(!window.google?.accounts?.oauth2){$("googleStatus").textContent="Google Identity Services is loading. Try again shortly.";return}if(!state.tokenClient)initGoogle();state.tokenClient.requestAccessToken({prompt:state.token?"":"consent"})}
 async function googleApi(path){if(!state.token)throw Error("Connect your Google Account in Settings first.");const r=await fetch("https://www.googleapis.com/"+path,{headers:{Authorization:"Bearer "+state.token}}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error?.message||"Google API error "+r.status);return j}
@@ -44,6 +44,22 @@ if(name==="calendar_create_event"){const body={summary:String(args.summary),star
 if(name==="phone_call"){const phone=String(args.phone||"").replace(/[^0-9+*#,;]/g,"");if(!phone)throw Error("A valid phone number is required.");window.location.href="tel:"+phone;return{status:"Dialer opened",phone}}
 throw Error("Unknown tool "+name)}
 async function askGroq(text){if(!state.settings.workerUrl||!state.settings.accessCode)throw Error("Open Settings and enter the JARVIS family access code first.");const msgs=[{role:"system",content:"You are J.A.R.V.I.S., a concise personal assistant. Use get_local_datetime whenever asked about now/today/current date or time. The browser-local date/time snapshot is "+JSON.stringify(localNow())+". Never claim Google actions succeeded unless the function returned data. You can read Google data and, after the user confirms in the browser, create tasks and contacts, upload plain-text files to Drive, send emails, create calendar events, and open the phone dialer. Never claim an action succeeded unless its function returned success. Ask for missing required details; never invent email addresses, phone numbers, dates, or times."},...state.history.slice(-12),{role:"user",content:text}];let answer="";for(let i=0;i<5;i++){const r=await fetch(state.settings.workerUrl+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json","X-Jarvis-Access":state.settings.accessCode},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:msgs,tools,tool_choice:"auto",temperature:.5,max_tokens:900})}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error?.message||"Groq API error "+r.status);const m=j.choices?.[0]?.message;if(!m)throw Error("Groq returned no message.");msgs.push(m);if(m.tool_calls?.length){for(const c of m.tool_calls){let a={};try{a=JSON.parse(c.function.arguments||"{}")}catch{}let result;try{const writeTools=["task_create","contact_create","drive_create_file","email_send","calendar_create_event","phone_call"];if(writeTools.includes(c.function.name)){const detail=c.function.name==="email_send"?"Send email to "+a.to+" with subject "+a.subject+"?":c.function.name==="phone_call"?"Open dialer to call "+(a.contactName||a.phone)+"?":c.function.name==="drive_create_file"?"Create and upload file "+a.name+" to Google Drive?":c.function.name==="calendar_create_event"?"Create calendar event: "+a.summary+"?":c.function.name==="contact_create"?"Add contact "+[a.givenName,a.familyName].filter(Boolean).join(" ")+"?":"Create task: "+a.title+"?";if(!window.confirm("JARVIS wants to "+detail))throw Error("Action cancelled.");}result=await runTool(c.function.name,a)}catch(e){result={error:e.message}}msgs.push({role:"tool",tool_call_id:c.id,content:JSON.stringify(result)})}continue}answer=m.content||"I could not formulate a response.";break}if(!answer)answer="I reached the function-call limit. Please try a more specific request.";state.history.push({role:"user",content:text},{role:"assistant",content:answer});return answer}
+function populateVoices(){
+const select=$("voiceSelect");
+if(!select)return;
+const current=state.settings.voiceURI||select.value||"";
+const voices=speechSynthesis.getVoices();
+select.replaceChildren();
+const automatic=document.createElement("option");automatic.value="";automatic.textContent="Automatic voice";select.append(automatic);
+voices.filter(v=>/^en/i.test(v.lang)).forEach(v=>{
+const option=document.createElement("option");
+option.value=v.voiceURI;
+option.textContent=v.name+" — "+v.lang+(v.default?" (default)":"");
+select.append(option);
+});
+if(current&&[...select.options].some(o=>o.value===current))select.value=current;
+else select.value="";
+}
 async function speak(text){
 if(!("speechSynthesis" in window)){
 voiceState("AUDIO UNAVAILABLE",false);
@@ -63,7 +79,7 @@ voices=speechSynthesis.getVoices();
 const british=voices.filter(v=>/^en[-_]GB/i.test(v.lang));
 const english=voices.filter(v=>/^en/i.test(v.lang));
 const namedMale= v=>/(male|daniel|arthur|george|ryan|oliver|james)/i.test(v.name);
-const voice=english.find(namedMale)||british.find(namedMale)||voices.find(v=>/male/i.test(v.name))||british[0]||english[0];
+const chosenURI=state.settings.voiceURI||$("voiceSelect")?.value||"";\nconst voice=voices.find(v=>chosenURI&&v.voiceURI===chosenURI)||english.find(namedMale)||british.find(namedMale)||voices.find(v=>/male/i.test(v.name))||british[0]||english[0];
 await new Promise((resolve,reject)=>{
 const u=new SpeechSynthesisUtterance(text);
 if(voice){u.voice=voice;u.lang=voice.lang}else u.lang="en-GB";
@@ -150,7 +166,7 @@ if(!state.busy)voiceState("AWAITING INPUT");
 };
 }
 function initWave(){for(let i=0;i<43;i++){const b=document.createElement("i");b.style.setProperty("--height",(7+Math.round(Math.abs(Math.sin(i*.47))*25))+"px");b.style.setProperty("--delay",(-i%9*.11)+"s");$("waveform").append(b)}}
-$("openSettings").addEventListener("click",()=>$("settingsModal").hidden=false);$("closeSettings").addEventListener("click",()=>$("settingsModal").hidden=true);$("settingsModal").addEventListener("click",e=>{if(e.target===$("settingsModal"))$("settingsModal").hidden=true});$("settingsForm").addEventListener("submit",saveSettings);$("connectGoogle").addEventListener("click",connectGoogle);$("chatForm").addEventListener("submit",e=>{e.preventDefault();submit($("prompt").value)});$("micButton").addEventListener("click",()=>{
+$("openSettings").addEventListener("click",()=>{populateVoices();$("settingsModal").hidden=false});\n$("voiceSelect").addEventListener("change",()=>{state.settings.voiceURI=$("voiceSelect").value;localStorage.setItem(STORE,JSON.stringify(state.settings))});\n$("testVoice").addEventListener("click",()=>{const v=speechSynthesis.getVoices().find(x=>x.voiceURI===$("voiceSelect").value);if(!v){hudNotice("Choose an English voice first",8000);return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Hello. I am JARVIS, your personal assistant. How may I help you?");u.voice=v;u.lang=v.lang;u.rate=.92;u.pitch=1;u.volume=1;speechSynthesis.speak(u)});$("closeSettings").addEventListener("click",()=>$("settingsModal").hidden=true);$("settingsModal").addEventListener("click",e=>{if(e.target===$("settingsModal"))$("settingsModal").hidden=true});$("settingsForm").addEventListener("submit",saveSettings);$("connectGoogle").addEventListener("click",connectGoogle);$("chatForm").addEventListener("submit",e=>{e.preventDefault();submit($("prompt").value)});$("micButton").addEventListener("click",()=>{
   if(!state.recognition){
     hudNotice("SPEECH-TO-TEXT IS NOT AVAILABLE IN THIS BROWSER. OPEN JARVIS IN GOOGLE CHROME.",20000);
     return;
@@ -170,5 +186,5 @@ $("openSettings").addEventListener("click",()=>$("settingsModal").hidden=false);
   }
 });
 document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>submit(b.dataset.prompt)));
-loadSettings();initWave();initVoice();updateClock();setInterval(updateClock,1000);if(state.settings.googleClientId){const retry=()=>{if(!initGoogle())setTimeout(retry,350)};retry()}window.addEventListener("beforeunload",()=>{if(state.audioUrl)URL.revokeObjectURL(state.audioUrl)});
+loadSettings();populateVoices();if("speechSynthesis" in window)speechSynthesis.addEventListener("voiceschanged",populateVoices);initWave();initVoice();updateClock();setInterval(updateClock,1000);if(state.settings.googleClientId){const retry=()=>{if(!initGoogle())setTimeout(retry,350)};retry()}window.addEventListener("beforeunload",()=>{if(state.audioUrl)URL.revokeObjectURL(state.audioUrl)});
 })();
