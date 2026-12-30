@@ -1,5 +1,15 @@
 {
   "name": "jarvis-backend",
   "main": "worker.js",
-  "compatibility_date": "2026-12-28"
+  "compatibility_date": "2026-12-28",
+  "ratelimits": [
+    {
+      "name": "MY_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    }
+  ]
 }
