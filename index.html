@@ -6,7 +6,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <link rel="stylesheet" href="style.css?v=20261229-5">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=20261229-11" defer></script>
+<script src="app.js?v=20261230-1" defer></script>
 </head>
 <body>
 <main class="hud-stage" aria-label="JARVIS HUD">
@@ -22,7 +22,9 @@
 <div class="settings-head"><div><span class="kicker">CONFIGURATION</span><h2 id="settingsTitle">System Settings</h2></div><button id="closeSettings" class="close" type="button" aria-label="Close settings">✕</button></div>
 <form id="settingsForm">
 <label>JARVIS Backend URL<input id="workerUrl" type="url" autocomplete="url" placeholder="https://your-worker.workers.dev" required></label>
-<label>JARVIS Voice<select id="voiceSelect"><option value="">Automatic voice</option></select></label>\n<button class="connect voice-test" id="testVoice" type="button">TEST SELECTED VOICE</button>\n<div class="settings-buttons"><button class="save" type="submit">SAVE SETTINGS</button><button class="connect" id="connectGoogle" type="button">CONNECT GOOGLE ACCOUNT</button><button class="connect" id="disconnectGoogle" type="button" hidden>DISCONNECT GOOGLE ACCOUNT</button></div>
+<label>JARVIS Voice<select id="voiceSelect"><option value="">Automatic voice</option></select></label>
+<button class="connect voice-test" id="testVoice" type="button">TEST SELECTED VOICE</button>
+<div class="settings-buttons"><button class="save" type="submit">SAVE SETTINGS</button><button class="connect" id="connectGoogle" type="button">CONNECT GOOGLE ACCOUNT</button><button class="connect" id="disconnectGoogle" type="button" hidden>DISCONNECT GOOGLE ACCOUNT</button></div>
 </form>
 <p class="security-note">Each user connects their own Google account. JARVIS can access only the Google data that account authorizes. Your AI service key stays private on Cloudflare.</p>
 <p class="google-status" id="googleStatus">Google account not connected.</p>
