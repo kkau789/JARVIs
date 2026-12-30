@@ -54,6 +54,16 @@ export default {
     if (!allowed.has(origin)) {
       return json({ error: { message: "Origin not allowed" } }, 403, cors);
     }
+    // Apply a per-client rate limit before processing chat requests.
+    // Cloudflare's rate limiter is approximate and scoped per Cloudflare location.
+    const clientKey = request.headers.get("cf-connecting-ip") || "unknown-client";
+    const { success: withinRateLimit } = await env.MY_RATE_LIMITER.limit({
+      key: `api-chat:${clientKey}`,
+    });
+    if (!withinRateLimit) {
+      return json({ error: { message: "Too many requests. Please wait a minute and try again." } }, 429, cors);
+    }
+
     if (!env.GROQ_API_KEY || !env.JARVIS_ACCESS_CODE) {
       return json({ error: { message: "JARVIS backend is not configured." } }, 503, cors);
     }
