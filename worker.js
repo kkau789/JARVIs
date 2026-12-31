@@ -16,7 +16,7 @@ const ALLOWED_MODELS = new Set(["openai/gpt-oss-120b"]);
 function allowedOrigins(env) {
   const configured = (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || "https://kkau789.github.io,https://jarvis.rweb.site")
     .split(",").map(value => value.trim()).filter(Boolean);
-  return new Set([...configured, "https://localhost", "http://localhost"]);
+  return new Set([...configured, "https://jarvis.rweb.site", "https://localhost", "http://localhost"]);
 }
 
 function corsHeaders(origin, allowed) {
